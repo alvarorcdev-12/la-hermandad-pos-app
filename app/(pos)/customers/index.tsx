@@ -14,15 +14,11 @@ import { getCustomersPaginationAction } from '@/actions/customers/get-customers-
 import { useCartStore } from '@/presentation/stores/cart.store';
 import { useAuthStore } from '@/presentation/stores/auth.store';
 
-/**
- * Pantalla de selección de clientes para asignar a una venta POS.
- */
 const CustomersScreen = () => {
   const [query, setQuery] = useState('');
   const selectedCustomerId = useCartStore((state) => state.selectedCustomer?.id);
   const setSelectedCustomer = useCartStore((state) => state.setSelectedCustomer);
   const userId = useAuthStore((state) => state.user?.id);
-  const storeName = useAuthStore((state) => state.user?.storeName);
 
   const {
     data: customers,
@@ -30,7 +26,7 @@ const CustomersScreen = () => {
     isError,
     refetch,
   } = useQuery({
-    queryKey: ['customers', userId, storeName, { page: 1, limit: 20, q: query }],
+    queryKey: ['customers', userId, { page: 1, limit: 20, q: query }],
     queryFn: () => getCustomersPaginationAction({ page: 1, limit: 20, q: query }),
   });
 
@@ -43,7 +39,7 @@ const CustomersScreen = () => {
       />
       <ThemedView safe className="flex-1 bg-background">
         {/* Cabecera personalizada */}
-        <View className="flex-row items-center justify-between px-4 pt-1 pb-3 border-b border-border/40">
+        <View className="flex-row items-center justify-between border-b border-border/40 pb-3 pt-1">
           <Button
             variant="ghost"
             size="icon"
@@ -52,13 +48,11 @@ const CustomersScreen = () => {
             onPress={() => router.back()}>
             <Icon as={ChevronLeft} size={24} className="text-foreground" />
           </Button>
-          <Text className="text-lg font-bold text-foreground">
-            Clientes
-          </Text>
+          <Text className="text-lg font-bold text-foreground">Clientes</Text>
           <View className="h-10 w-10" />
         </View>
 
-        <View className="px-5 pt-3 pb-2 gap-3">
+        <View className="gap-3 pb-2 pt-3">
           <DebounceSearchInput
             placeholder="Buscar por nombre o teléfono..."
             onValueChange={setQuery}
@@ -66,25 +60,23 @@ const CustomersScreen = () => {
           <Button
             size="lg"
             variant="secondary"
-            className="h-12 rounded-xl flex-row items-center justify-center gap-2 active:bg-secondary/70 border border-border/50"
+            className="h-12 flex-row items-center justify-center gap-2 rounded-xl border border-border/50 active:bg-secondary/70"
             onPress={() => router.push('/(pos)/customer/new')}>
             <Icon as={UserPlus} size={18} className="text-foreground" />
-            <Text className="text-sm font-semibold text-foreground">
-              Agregar cliente nuevo
-            </Text>
+            <Text className="text-sm font-semibold text-foreground">Agregar cliente nuevo</Text>
           </Button>
         </View>
 
         {isLoading ? (
-          <View className="px-5 pt-3 gap-3">
+          <View className="gap-3 pt-3">
             {Array.from({ length: 5 }).map((_, idx) => (
               <View
                 key={idx}
-                className="flex-row items-center gap-3 rounded-2xl bg-card border border-border/40 p-3.5">
-                <View className="h-11 w-11 rounded-full bg-secondary/70 animate-pulse" />
+                className="flex-row items-center gap-3 rounded-2xl border border-border/40 bg-card p-3.5">
+                <View className="h-11 w-11 animate-pulse rounded-full bg-secondary/70" />
                 <View className="flex-1 gap-1.5">
-                  <View className="h-4 w-1/2 rounded bg-secondary/80 animate-pulse" />
-                  <View className="h-3 w-1/3 rounded bg-secondary/50 animate-pulse" />
+                  <View className="h-4 w-1/2 animate-pulse rounded bg-secondary/80" />
+                  <View className="h-3 w-1/3 animate-pulse rounded bg-secondary/50" />
                 </View>
               </View>
             ))}
@@ -92,7 +84,7 @@ const CustomersScreen = () => {
         ) : (
           <FlatList
             className="flex-1"
-            contentContainerClassName="px-5 pb-16 pt-2"
+            contentContainerClassName=" pb-16 pt-2"
             data={customers || []}
             ItemSeparatorComponent={() => <View className="h-2" />}
             keyExtractor={(customer) => customer.id}
@@ -108,7 +100,7 @@ const CustomersScreen = () => {
                   }
                 />
                 {isError && (
-                  <View className="items-center mt-3">
+                  <View className="mt-3 items-center">
                     <Button variant="outline" size="sm" onPress={() => refetch()}>
                       <Text className="text-xs font-semibold">Reintentar carga</Text>
                     </Button>
@@ -123,9 +115,7 @@ const CustomersScreen = () => {
               return (
                 <TouchableOpacity
                   className={`flex-row items-center justify-between rounded-2xl border p-3.5 active:bg-secondary/40 ${
-                    isSelected
-                      ? 'border-primary bg-primary/5'
-                      : 'border-border/60 bg-card'
+                    isSelected ? 'border-primary bg-primary/5' : 'border-border/60 bg-card'
                   }`}
                   accessibilityRole="button"
                   accessibilityLabel={`Seleccionar a ${item.displayName}`}
@@ -134,7 +124,7 @@ const CustomersScreen = () => {
                     setSelectedCustomer(item);
                     router.dismissTo('/(pos)/(tabs)/cart');
                   }}>
-                  <View className="flex-row items-center gap-3.5 flex-1 pr-2">
+                  <View className="flex-1 flex-row items-center gap-3.5 pr-2">
                     <View
                       className={`h-11 w-11 items-center justify-center rounded-full ${
                         isSelected ? 'bg-primary' : 'bg-secondary'
