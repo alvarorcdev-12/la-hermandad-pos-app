@@ -6,43 +6,11 @@ import { ChevronLeft, ChevronRight, FileText, RefreshCw, User } from 'lucide-rea
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { OrderStatusBadge } from '@/presentation/components/orders/order-status-badge';
 import { ScreenState } from '@/presentation/components/shared/screen-state';
 import { ThemedView } from '@/presentation/components/shared/themed-view';
 import { useOrders } from '@/presentation/hooks/orders/use-orders';
 import { Formatter } from '@/utils/formatter';
-
-const financialLabels: Record<string, { label: string; badgeClass: string; textClass: string }> = {
-  PAID: {
-    label: 'Pagado',
-    badgeClass: 'bg-emerald-500/10 border-emerald-500/30',
-    textClass: 'text-emerald-500',
-  },
-  PENDING: {
-    label: 'Sin pagar',
-    badgeClass: 'bg-amber-500/10 border-amber-500/30',
-    textClass: 'text-amber-500',
-  },
-  PARTIALLY_PAID: {
-    label: 'Parcial',
-    badgeClass: 'bg-blue-500/10 border-blue-500/30',
-    textClass: 'text-blue-500',
-  },
-  VOIDED: {
-    label: 'Anulado',
-    badgeClass: 'bg-muted border-border',
-    textClass: 'text-muted-foreground',
-  },
-  REFUNDED: {
-    label: 'Reembolsado',
-    badgeClass: 'bg-destructive/10 border-destructive/30',
-    textClass: 'text-destructive',
-  },
-  PARTIALLY_REFUNDED: {
-    label: 'Reembolso parcial',
-    badgeClass: 'bg-destructive/10 border-destructive/30',
-    textClass: 'text-destructive',
-  },
-};
 
 export default function OrdersScreen() {
   const [page, setPage] = useState(1);
@@ -104,11 +72,6 @@ export default function OrdersScreen() {
           </View>
         }
         renderItem={({ item }) => {
-          const statusConfig = financialLabels[item.financialStatus] ?? {
-            label: 'No reconocido',
-            badgeClass: 'bg-secondary border-border',
-            textClass: 'text-foreground',
-          };
           const customerName = item.customer
             ? [item.customer.firstName, item.customer.lastName].filter(Boolean).join(' ')
             : null;
@@ -118,11 +81,7 @@ export default function OrdersScreen() {
               <View className="flex-row items-center justify-between">
                 <View className="flex-row items-center gap-2">
                   <Text className="text-base font-bold text-foreground">Pedido #{item.number}</Text>
-                  <View className={`rounded-full border px-2.5 py-0.5 ${statusConfig.badgeClass}`}>
-                    <Text className={`text-[11px] font-semibold ${statusConfig.textClass}`}>
-                      {item.status === 'CANCELLED' ? 'Cancelado' : statusConfig.label}
-                    </Text>
-                  </View>
+                  <OrderStatusBadge order={item} />
                 </View>
                 <Text className="text-base font-bold text-foreground">
                   {Formatter.currency(Number(item.totalPrice))}

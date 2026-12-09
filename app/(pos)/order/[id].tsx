@@ -4,6 +4,18 @@ import { isAxiosError } from 'axios';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
+import { OrderStatusBadge } from '@/presentation/components/orders/order-status-badge';
+import { EllipsisVertical, RefreshCw, CircleX, EllipsisIcon } from 'lucide-react-native';
+import { Badge } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
+import { Icon } from '@/components/ui/icon';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { ActionBottomSheet } from '@/presentation/components/shared/action-bottom-sheet';
 import { cancelOrderAction } from '@/actions/orders/cancel-order.action';
@@ -24,12 +36,6 @@ import {
 } from '@/presentation/hooks/payments/checkout-flow';
 import { useAuthStore } from '@/presentation/stores/auth.store';
 import { Formatter } from '@/utils/formatter';
-
-const financialLabels: Record<string, string> = {
-  PENDING: 'Sin pagar',
-  PARTIALLY_PAID: 'Pago parcial',
-  PAID: 'Pagado',
-};
 
 export default function OrderDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -179,21 +185,73 @@ export default function OrderDetail() {
 
   return (
     <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-4 p-5">
-      <Stack.Screen options={{ title: order ? `Pedido #${order.number}` : 'Detalle del pedido' }} />
-      {detail.isFetching && <Text>Consultando pedido…</Text>}
-      {detail.isError && <Text>No se pudo actualizar el pedido.</Text>}
+      <Stack.Screen options={{ title: 'Detalle del pedido' }} />
+      <Card className="gap-2 rounded-2xl p-4">
+        <View className="flex-row items-center justify-between gap-3">
+          <Text accessibilityRole="header" className="flex-1 text-2xl font-bold text-foreground">
+            {order ? `Pedido #${order.number}` : 'Pedido'}
+          </Text>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-12 w-12 rounded-full"
+                accessibilityLabel="Más acciones del pedido">
+                <Icon as={EllipsisIcon} size={18} />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" sideOffset={4} className="min-w-52 rounded-xl">
+              <DropdownMenuItem
+                className="min-h-12"
+                disabled={busy || detail.isFetching}
+                onPress={() => detail.refetch()}>
+                <Icon as={RefreshCw} size={16} className="text-muted-foreground" />
+                <Text>Actualizar pedido</Text>
+              </DropdownMenuItem>
+              {canCancel && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    className="min-h-12"
+                    disabled={busy || detail.isFetching || detail.isError}
+                    onPress={() => {
+                      setCancelError('');
+                      setReason('');
+                    }}>
+                    <Icon as={CircleX} size={16} className="text-destructive" />
+                    <Text>Cancelar pedido</Text>
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </View>
+        {order && (
+          <>
+            <View className="flex-row flex-wrap gap-2">
+              <OrderStatusBadge order={order} />
+              {order.status === 'CLOSED' && (
+                <Badge variant="secondary">
+                  <Text>Cerrado</Text>
+                </Badge>
+              )}
+            </View>
+            <Text selectable className="font-mono text-xs text-muted-foreground">
+              ID: {order.id}
+            </Text>
+          </>
+        )}
+      </Card>
+      {detail.isFetching && (
+        <Text className="text-sm text-muted-foreground">Consultando pedido…</Text>
+      )}
+      {detail.isError && <Text className="text-destructive">No se pudo actualizar el pedido.</Text>}
       {order && current && (
         <>
-          <Text className="text-xl font-semibold">Pedido #{order.number}</Text>
-          <Text selectable>ID: {order.id}</Text>
-          <Text>
-            {cancelled
-              ? 'Cancelado'
-              : (financialLabels[order.financialStatus] ?? order.financialStatus)}
-          </Text>
-          {order.status === 'CLOSED' && <Text>Cerrado</Text>}
           {cancelled && (
-            <View className="gap-1">
+            <View className="gap-1 rounded-xl border border-destructive/20 bg-destructive/5 p-4">
               {order.cancelReason && <Text>Motivo de cancelación · {order.cancelReason}</Text>}
               {order.cancelledAt && (
                 <Text>
@@ -202,34 +260,50 @@ export default function OrderDetail() {
               )}
             </View>
           )}
-          {order.items.map((item) => (
-            <View key={item.id} className="border-b border-border pb-2">
-              <Text>{item.title}</Text>
-              <Text>
-                {item.quantity} × {Formatter.currency(Number(item.unitPrice))} ·{' '}
-                {Formatter.currency(Number(item.totalPrice))}
+          <Card className="gap-3 rounded-2xl p-4">
+            <Text className="font-semibold">Productos</Text>
+            {order.items.map((item) => (
+              <View
+                key={item.id}
+                className="flex-row items-center justify-between gap-3 border-b border-border pb-2">
+                <View className="flex-1">
+                  <Text className="font-medium">{item.title}</Text>
+                  <Text className="text-sm text-muted-foreground">
+                    {item.quantity} × {Formatter.currency(Number(item.unitPrice))}
+                  </Text>
+                </View>
+                <Text className="font-semibold">{Formatter.currency(Number(item.totalPrice))}</Text>
+              </View>
+            ))}
+            <View className="flex-row flex-wrap items-center justify-between gap-2">
+              <Text>Total del pedido</Text>
+              <Text className="font-semibold">{Formatter.currency(Number(order.totalPrice))}</Text>
+            </View>
+            <View className="flex-row flex-wrap items-center justify-between gap-2 rounded-xl bg-primary/10 p-3">
+              <Text className="font-medium">Saldo pendiente</Text>
+              <Text className="text-lg font-bold text-primary">
+                {remaining === null ? 'Por verificar' : previewMoney(remaining)}
               </Text>
             </View>
-          ))}
-          <Text>Total del pedido · {Formatter.currency(Number(order.totalPrice))}</Text>
-          <Text className="text-lg font-semibold">
-            Saldo pendiente · {remaining === null ? 'Por verificar' : previewMoney(remaining)}
-          </Text>
-          <Text>Pagos confirmados en este dispositivo</Text>
-          {current.payments.length ? (
-            <PaymentHistory payments={current.payments} />
-          ) : (
-            <Text>
-              {order.financialStatus === 'PENDING' && !current.uncertain
-                ? 'Sin pagos registrados'
-                : 'Sin recibos locales'}
-            </Text>
-          )}
-          {(remaining === null || current.uncertain) && (
-            <Text>
-              El servidor no devuelve el historial de pagos. Verifica los abonos antes de continuar.
-            </Text>
-          )}
+          </Card>
+          <Card className="gap-2 rounded-2xl p-4">
+            <Text className="font-semibold">Pagos confirmados en este dispositivo</Text>
+            {current.payments.length ? (
+              <PaymentHistory payments={current.payments} />
+            ) : (
+              <Text>
+                {order.financialStatus === 'PENDING' && !current.uncertain
+                  ? 'Sin pagos registrados'
+                  : 'Sin recibos locales'}
+              </Text>
+            )}
+            {(remaining === null || current.uncertain) && (
+              <Text>
+                El servidor no devuelve el historial de pagos. Verifica los abonos antes de
+                continuar.
+              </Text>
+            )}
+          </Card>
           {canPay && (
             <Button
               disabled={busy || detail.isFetching || detail.isError}
@@ -240,19 +314,10 @@ export default function OrderDetail() {
               <Text>Cobrar saldo · {previewMoney(remaining!)}</Text>
             </Button>
           )}
-          {canCancel && (
-            <Button
-              variant="destructive"
-              disabled={busy || detail.isFetching || detail.isError}
-              onPress={() => {
-                setCancelError('');
-                setReason('');
-              }}>
-              <Text>Cancelar pedido</Text>
-            </Button>
-          )}
           {!!cancelError && (reason === null || !canCancel) && (
-            <Text accessibilityRole="alert">{cancelError}</Text>
+            <Text accessibilityRole="alert" className="text-destructive">
+              {cancelError}
+            </Text>
           )}
           {canCancel && reason !== null && (
             <ActionBottomSheet
@@ -266,7 +331,11 @@ export default function OrderDetail() {
                 onChangeText={setReason}
                 editable={!busy}
               />
-              {!!cancelError && <Text accessibilityRole="alert">{cancelError}</Text>}
+              {!!cancelError && (
+                <Text accessibilityRole="alert" className="text-destructive">
+                  {cancelError}
+                </Text>
+              )}
               <Button variant="outline" disabled={busy} onPress={closeCancellation}>
                 <Text>Volver</Text>
               </Button>
@@ -288,12 +357,6 @@ export default function OrderDetail() {
           )}
         </>
       )}
-      <Button
-        variant="outline"
-        disabled={busy || detail.isFetching}
-        onPress={() => detail.refetch()}>
-        <Text>Actualizar pedido</Text>
-      </Button>
     </ScrollView>
   );
 }
