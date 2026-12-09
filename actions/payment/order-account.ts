@@ -31,7 +31,7 @@ async function readReceipts(user: string, id: string): Promise<Receipts> {
 
 function account(order: OrderDB, receipts: Receipts) {
   let remaining = null;
-  if (order.financialStatus === 'PAID') remaining = 0;
+  if (order.status === 'CANCELLED' || order.financialStatus === 'PAID') remaining = 0;
   else if (!receipts.sending) {
     if (order.financialStatus === 'PENDING' && !receipts.payments.length)
       remaining = moneyCents(order.totalPrice);

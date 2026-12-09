@@ -120,7 +120,7 @@ export default function OrdersScreen() {
                   <Text className="text-base font-bold text-foreground">Pedido #{item.number}</Text>
                   <View className={`rounded-full border px-2.5 py-0.5 ${statusConfig.badgeClass}`}>
                     <Text className={`text-[11px] font-semibold ${statusConfig.textClass}`}>
-                      {statusConfig.label}
+                      {item.status === 'CANCELLED' ? 'Cancelado' : statusConfig.label}
                     </Text>
                   </View>
                 </View>
