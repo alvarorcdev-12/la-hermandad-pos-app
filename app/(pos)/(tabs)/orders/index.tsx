@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { router } from 'expo-router';
-import { ChevronLeft, ChevronRight, Clock, FileText, RefreshCw, User } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, FileText, RefreshCw, User } from 'lucide-react-native';
 
-import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
@@ -69,14 +68,6 @@ export default function OrdersScreen() {
         </Button>
       </View>
 
-      <Alert
-        visible={!!orders.errorMessage}
-        title="No se pudo retomar el pedido"
-        message={orders.errorMessage}
-        variant="error"
-        onClose={orders.dismissError}
-      />
-
       {orders.isError && (
         <View className="mb-3 gap-2 rounded-2xl border border-destructive/20 bg-destructive/10 p-4">
           <Text className="text-sm font-medium text-destructive">
@@ -126,9 +117,7 @@ export default function OrdersScreen() {
             <View className="gap-2.5 rounded-2xl border border-border/60 bg-card p-4">
               <View className="flex-row items-center justify-between">
                 <View className="flex-row items-center gap-2">
-                  <Text className="text-base font-bold text-foreground">
-                    {item.name || `Orden #${item.id.slice(-6)}`}
-                  </Text>
+                  <Text className="text-base font-bold text-foreground">Pedido #{item.number}</Text>
                   <View className={`rounded-full border px-2.5 py-0.5 ${statusConfig.badgeClass}`}>
                     <Text className={`text-[11px] font-semibold ${statusConfig.textClass}`}>
                       {statusConfig.label}
@@ -140,6 +129,19 @@ export default function OrdersScreen() {
                 </Text>
               </View>
 
+              <Text>
+                Saldo pendiente ·{' '}
+                {item.remaining === null
+                  ? 'Por verificar'
+                  : Formatter.currency(item.remaining / 100)}
+              </Text>
+              <Button
+                variant="outline"
+                onPress={() =>
+                  router.push({ pathname: '/(pos)/order/[id]', params: { id: item.id } })
+                }>
+                <Text>Abrir pedido</Text>
+              </Button>
               <View className="flex-row items-center justify-between border-t border-border/40 pt-1">
                 <Text className="font-mono text-xs text-muted-foreground" numberOfLines={1}>
                   ID: {item.id.slice(0, 14)}…

@@ -1,18 +1,27 @@
 import { laHermandadApi } from '@/infrastructure/api/la-hermandad-api';
-import type { OrderDB } from '@/infrastructure/interfaces/orders-response.interface';
+import { OrdersResponse } from '@/infrastructure/interfaces/orders-response.interface';
 
-export async function getOrderAction(id: string, token?: string): Promise<OrderDB> {
-  const { data } = await laHermandadApi.get<OrderDB>(`/orders/${id}`, {
-    timeout: 15000,
-    ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
-  });
-  return data;
+interface Options {
+  page?: number;
+  limit?: number;
+  q?: string;
+  status?: string;
+  sort?: string;
+  direction?: string;
 }
 
-export async function getOrdersAction(page: number) {
-  const { data } = await laHermandadApi.get<{
-    results: OrderDB[];
-    meta: { hasNextPage: boolean; totalPages: number };
-  }>('/orders', { params: { page, limit: 20 }, timeout: 15000 });
-  return data;
-}
+export const getOrdersAction = async (options: Options) => {
+  const { page = 1, limit = 10 } = options;
+
+  try {
+    const { data } = await laHermandadApi.get<OrdersResponse>('/orders', {
+      params: {
+        page,
+        limit,
+      },
+    });
+    return data;
+  } catch (error) {
+    throw new Error('Error al obtener las ordenes');
+  }
+};

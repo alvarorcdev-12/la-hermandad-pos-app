@@ -215,20 +215,20 @@ test('pago de cero y cantidades inválidas se rechazan antes de crear', async ()
   await assert.rejects(runCheckout(f.d, { items: [{ productId: 'p', quantity: -1 }] }, { type: 'unpaid' }), /cantidades/);
   assert.equal(f.calls.create.length, 0);
 });
-test('claves de pedidos y cobro aíslan usuario, tienda y revisión', () => {
+test('claves de pedidos y cobro aíslan usuario, página y revisión', () => {
   const { orderKeys, checkoutKeys } = load('presentation/hooks/orders/order-keys.ts');
-  assert.notDeepEqual(orderKeys.list('user', 'A', 1), orderKeys.list('user', 'B', 1));
-  assert.notDeepEqual(orderKeys.list('user', 'A', 1), orderKeys.list('other', 'A', 1));
-  assert.notDeepEqual(checkoutKeys.session('user', 'A', 1), checkoutKeys.session('user', 'A', 2));
+  assert.notDeepEqual(orderKeys.list('user', 1), orderKeys.list('user', 2));
+  assert.notDeepEqual(orderKeys.list('user', 1), orderKeys.list('other', 1));
+  assert.notDeepEqual(checkoutKeys.session('user', 1), checkoutKeys.session('user', 2));
 });
 test('cambio de sesión elimina pedidos y abonos sensibles de la caché', () => {
   const { create } = require('zustand');
-  const auth = create(() => ({ user: { id: 'a', storeName: 'tienda' }, authStatus: 'authenticated' }));
+  const auth = create(() => ({ user: { id: 'a' }, authStatus: 'authenticated' }));
   const { queryClient } = load('lib/query-client.ts', { '@/presentation/stores/auth.store': { useAuthStore: auth } });
-  queryClient.setQueryData(['checkout', 'a', 'tienda', 1], { order: 'privado' });
-  queryClient.setQueryData(['orders', 'a', 'tienda', 'list', 1], ['privado']);
-  auth.setState({ user: { id: 'b', storeName: 'otra' } });
-  assert.equal(queryClient.getQueryData(['checkout', 'a', 'tienda', 1]), undefined);
-  assert.equal(queryClient.getQueryData(['orders', 'a', 'tienda', 'list', 1]), undefined);
+  queryClient.setQueryData(['checkout', 'a', 1], { order: 'privado' });
+  queryClient.setQueryData(['orders', 'a', 'list', 1], ['privado']);
+  auth.setState({ user: { id: 'b' } });
+  assert.equal(queryClient.getQueryData(['checkout', 'a', 1]), undefined);
+  assert.equal(queryClient.getQueryData(['orders', 'a', 'list', 1]), undefined);
   queryClient.clear();
 });

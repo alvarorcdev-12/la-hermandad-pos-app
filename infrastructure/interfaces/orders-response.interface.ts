@@ -1,3 +1,8 @@
+export interface OrdersResponse {
+  meta: Meta;
+  results: OrderDB[];
+}
+
 export interface OrderDB {
   id: string;
   number: number;
@@ -40,4 +45,13 @@ export interface Item {
   unitPrice: string;
   totalPrice: string;
   sku: string | null;
+}
+
+export interface Meta {
+  totalItems: number;
+  currentPage: number;
+  pageSize: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
 }

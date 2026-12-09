@@ -6,7 +6,6 @@ export const queryClient = new QueryClient({ defaultOptions: { queries: { retry:
 useAuthStore.subscribe((state, previous) => {
   if (
     state.user?.id !== previous.user?.id ||
-    state.user?.storeName !== previous.user?.storeName ||
     (state.authStatus === 'not-authenticated' && previous.authStatus !== 'not-authenticated')
   ) {
     const sensitive = {

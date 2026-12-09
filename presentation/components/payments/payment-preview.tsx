@@ -54,6 +54,22 @@ const options = [
 /** Conserva la presentación y delega las operaciones remotas a TanStack Query. */
 export function PaymentPreview({ total, onClose }: { total: number; onClose: () => void }) {
   const flow = useCheckout();
+  return <PaymentModal total={total} onClose={onClose} flow={flow} />;
+}
+
+type PaymentFlow = Omit<ReturnType<typeof useCheckout>, 'finish'> & { finish?: () => void };
+
+export function PaymentModal({
+  total,
+  onClose,
+  flow,
+  existing = false,
+}: {
+  total: number;
+  onClose: () => void;
+  flow: PaymentFlow;
+  existing?: boolean;
+}) {
   const [state, rawDispatch] = useReducer(previewReducer, total, createPreview);
   const dispatch: typeof rawDispatch = (action) => {
     if (!flow.pending) rawDispatch(action);
@@ -91,7 +107,7 @@ export function PaymentPreview({ total, onClose }: { total: number; onClose: () 
 
   const exit = () => {
     if (flow.pending) return;
-    flow.finish();
+    flow.finish?.();
     onClose();
   };
   const close = () => {
@@ -230,14 +246,16 @@ export function PaymentPreview({ total, onClose }: { total: number; onClose: () 
                         <Icon as={ChevronRightIcon} size={18} className="text-muted-foreground" />
                       </Button>
                     ))}
-                    <Button
-                      variant="ghost"
-                      className="h-auto min-h-16 justify-start gap-4 px-4 py-3"
-                      onPress={() => dispatch({ type: 'unpaid' })}>
-                      <Icon as={ClockIcon} size={22} className="text-muted-foreground" />
-                      <Text className="flex-1">Marcar como no pagado</Text>
-                      <Icon as={ChevronRightIcon} size={18} />
-                    </Button>
+                    {!existing && (
+                      <Button
+                        variant="ghost"
+                        className="h-auto min-h-16 justify-start gap-4 px-4 py-3"
+                        onPress={() => dispatch({ type: 'unpaid' })}>
+                        <Icon as={ClockIcon} size={22} className="text-muted-foreground" />
+                        <Text className="flex-1">Marcar como no pagado</Text>
+                        <Icon as={ChevronRightIcon} size={18} />
+                      </Button>
+                    )}
                   </View>
                   {!state.total && (
                     <Text
@@ -246,9 +264,11 @@ export function PaymentPreview({ total, onClose }: { total: number; onClose: () 
                       No hay un importe válido para cobrar.
                     </Text>
                   )}
-                  <Text className="pb-2 text-center text-xs text-muted-foreground">
-                    Tu carrito se conserva hasta confirmar el pedido.
-                  </Text>
+                  {!existing && (
+                    <Text className="pb-2 text-center text-xs text-muted-foreground">
+                      Tu carrito se conserva hasta confirmar el pedido.
+                    </Text>
+                  )}
                 </>
               )}
 
@@ -383,7 +403,7 @@ export function PaymentPreview({ total, onClose }: { total: number; onClose: () 
                         : state.step === 'unpaid-complete'
                           ? 'El pedido quedó guardado con el total pendiente.'
                           : state.step === 'partial'
-                            ? 'Puedes seguir con los abonos o volver al carrito y retomarlos después.'
+                            ? 'Puedes seguir con los abonos o abrir el pedido más tarde desde Pedidos.'
                             : 'Se guardará el pedido sin registrar pagos. Los abonos existentes se conservan.'}
                     </Text>
                   </View>
@@ -403,7 +423,7 @@ export function PaymentPreview({ total, onClose }: { total: number; onClose: () 
                   <PaymentHistory payments={state.payments} />
                   <Text className="text-center text-sm leading-6 text-muted-foreground">
                     {state.step === 'partial'
-                      ? 'Los abonos están guardados. Retoma este pedido desde Pagar en el carrito durante esta sesión.'
+                      ? 'Los abonos están guardados. Puedes retomar el saldo desde Pedidos.'
                       : 'El pedido queda identificado y disponible en Pedidos.'}
                   </Text>
                 </>
@@ -413,9 +433,9 @@ export function PaymentPreview({ total, onClose }: { total: number; onClose: () 
 
           {state.step !== 'options' && (
             <View className="gap-2 border-t border-border bg-background px-5 pt-3">
-              {state.step === 'partial' && (
+              {!existing && state.step === 'partial' && (
                 <Text className="text-center text-xs text-muted-foreground">
-                  El carrito queda bloqueado para conservar este pedido.
+                  Continuar después libera el carrito.
                 </Text>
               )}
               <Button
@@ -438,7 +458,9 @@ export function PaymentPreview({ total, onClose }: { total: number; onClose: () 
                   {flow.pending
                     ? 'Guardando…'
                     : finished
-                      ? 'Volver al carrito'
+                      ? existing
+                        ? 'Volver al pedido'
+                        : 'Volver al carrito'
                       : state.step === 'partial'
                         ? 'Seguir con los abonos'
                         : state.step === 'unpaid'

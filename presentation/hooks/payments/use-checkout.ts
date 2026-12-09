@@ -4,8 +4,8 @@ import { checkoutError } from '@/actions/orders/order-error';
 import { checkoutKeys, orderKeys } from '../orders/order-keys';
 import { useState } from 'react';
 import { createOrderAction } from '@/actions/orders/create-order.action';
-import { getOrderAction } from '@/actions/orders/get-orders.action';
-import { addPaymentAction } from '@/actions/payment/add-payment.action';
+import { getOrderByIdAction } from '@/actions/orders/get-order-by-id.action';
+import { payOrder, PaymentNotSentError } from '@/actions/payment/order-account';
 import { useAuthStore } from '@/presentation/stores/auth.store';
 import { useCartStore } from '@/presentation/stores/cart.store';
 import { emptyCheckout, runCheckout, type Checkout, type CheckoutCommand } from './checkout-flow';
@@ -16,8 +16,7 @@ export function useCheckout() {
   const revision = useCartStore((s) => s.revision);
   const pending = useCartStore((s) => s.pending);
   const [error, setError] = useState('');
-  const scope = [user?.id, user?.storeName];
-  const key = checkoutKeys.session(user?.id, user?.storeName, revision);
+  const key = checkoutKeys.session(user?.id, revision);
   const { data: checkout } = useQuery<Checkout>({
     queryKey: key,
     queryFn: emptyCheckout,
@@ -26,7 +25,7 @@ export function useCheckout() {
     gcTime: Infinity,
   });
   const mutation = useMutation({
-    mutationKey: ['checkout-operation', ...scope],
+    mutationKey: ['checkout-operation', user?.id],
     retry: false,
     networkMode: 'always',
     mutationFn: async (command: CheckoutCommand) => {
@@ -34,8 +33,7 @@ export function useCheckout() {
       const session = useAuthStore.getState();
       const isCurrent = () =>
         useCartStore.getState().revision === revision &&
-        useAuthStore.getState().user?.id === user?.id &&
-        useAuthStore.getState().user?.storeName === user?.storeName;
+        useAuthStore.getState().user?.id === user?.id;
       if (!user || session.authStatus !== 'authenticated' || !session.token)
         throw new Error('Inicia sesión para guardar el pedido.');
       const token = session.token;
@@ -48,22 +46,17 @@ export function useCheckout() {
             write: (state) => {
               if (!isCurrent()) return;
               client.setQueryData(key, state);
-              if (state.order) {
-                cart.attachOrder(state.order.id);
-                client.setQueryData(
-                  orderKeys.detail(user?.id, user?.storeName, state.order.id),
-                  state.order
-                );
-              }
+              if (state.order) cart.attachOrder(state.order.id);
             },
             create: (payload) => createOrderAction(payload, token),
-            pay: (payload) => addPaymentAction(payload, token),
-            getOrder: (id) => getOrderAction(id, token),
+            pay: (payload) => payOrder(user.id, token, payload, read().remaining!),
+            getOrder: (id) => getOrderByIdAction(id, token),
             isCurrent,
             isDefiniteRejection: (error) =>
-              isAxiosError(error) &&
-              !!error.response &&
-              [400, 401, 403, 404, 409, 422, 429].includes(error.response.status),
+              error instanceof PaymentNotSentError ||
+              (isAxiosError(error) &&
+                !!error.response &&
+                [400, 401, 403, 404, 409, 422, 429].includes(error.response.status)),
           },
           {
             ...(cart.selectedCustomer ? { customerId: cart.selectedCustomer.id } : {}),
@@ -76,7 +69,7 @@ export function useCheckout() {
           const state = read();
           cart.endCheckout(!!state.order || !!state.uncertain);
           if (state.order || state.uncertain) {
-            void client.invalidateQueries({ queryKey: orderKeys.scope(user?.id, user?.storeName) });
+            void client.invalidateQueries({ queryKey: orderKeys.scope(user?.id) });
             if (!hadOrder) {
               void client.invalidateQueries({ queryKey: ['products'] });
               void client.invalidateQueries({ queryKey: ['product'] });
@@ -106,7 +99,7 @@ export function useCheckout() {
       !useCartStore.getState().pending &&
       state?.order &&
       !state.uncertain &&
-      (state.remaining === 0 || state.savedUnpaid)
+      (state.remaining === 0 || state.savedUnpaid || state.payments.length > 0)
     ) {
       useCartStore.getState().finishCheckout();
       client.removeQueries({ queryKey: key, exact: true });
