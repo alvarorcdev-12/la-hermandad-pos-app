@@ -41,6 +41,12 @@ const PosLayout = () => {
           headerShadowVisible: false,
         }}
       />
+      <Stack.Screen
+        name="customer/new"
+        options={{
+          headerShadowVisible: false,
+        }}
+      />
     </Stack>
   );
 };
