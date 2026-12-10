@@ -9,6 +9,8 @@ export interface OrderDB {
   name: string;
   itemCount: number;
   subtotalPrice: string;
+  discountAmount: string;
+  discountReason: string | null;
   totalPrice: string;
   email: string | null;
   phone: string | null;

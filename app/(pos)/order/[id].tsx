@@ -5,7 +5,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { OrderStatusBadge } from '@/presentation/components/orders/order-status-badge';
-import { EllipsisVertical, RefreshCw, CircleX, EllipsisIcon } from 'lucide-react-native';
+import { Pencil, RefreshCw, CircleX, EllipsisIcon } from 'lucide-react-native';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
@@ -18,6 +18,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { ActionBottomSheet } from '@/presentation/components/shared/action-bottom-sheet';
+import { OrderEditModal } from '@/presentation/components/orders/order-edit-modal';
+import { editOrderAction } from '@/actions/orders/edit-order.action';
+import type { OrderEdit } from '@/infrastructure/interfaces/payload/edit-order-payload.interface';
 import { cancelOrderAction } from '@/actions/orders/cancel-order.action';
 import type { useOrders } from '@/presentation/hooks/orders/use-orders';
 import { PaymentModal } from '@/presentation/components/payments/payment-preview';
@@ -41,6 +44,13 @@ export default function OrderDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user, token } = useAuthStore();
   const client = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [unverifiedEdit, setUnverifiedEdit] = useState<{
+    edit: OrderEdit;
+    accepted: boolean;
+    message: string;
+  } | null>(null);
+  const [editError, setEditError] = useState('');
   const [showPayment, setShowPayment] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -74,13 +84,80 @@ export default function OrderDetail() {
     order?.status === 'OPEN' &&
     remaining !== null &&
     remaining > 0;
-  const canCancel =
+  const editable =
     order?.status === 'OPEN' &&
     order.financialStatus === 'PENDING' &&
     !!current &&
     !current.uncertain &&
     current.payments.length === 0;
   const cancelled = order?.status === 'CANCELLED';
+
+  async function refreshAfterEdit(result: { edit: OrderEdit; accepted: boolean; message: string }) {
+    const fresh = await detail.refetch();
+    if (fresh.isError || !fresh.data) {
+      setUnverifiedEdit(result);
+      setEditError(
+        [
+          result.accepted ? 'Cambio guardado.' : result.message,
+          'Recarga el pedido para verificar el resultado.',
+        ].join(' ')
+      );
+      return;
+    }
+    setUnverifiedEdit(null);
+    const { order: updated, uncertain, payments } = fresh.data;
+    setEditError(result.message);
+    if (
+      result.accepted ||
+      updated.status !== 'OPEN' ||
+      updated.financialStatus !== 'PENDING' ||
+      uncertain ||
+      payments.length
+    ) {
+      setEditing(false);
+    } else if (result.edit.type === 'add') {
+      const { productIds } = result.edit;
+      if (updated.items.some((item) => productIds.includes(item.productId))) {
+        setEditing(false);
+        setEditError('El producto ya figura en el pedido actualizado.');
+      }
+    }
+  }
+
+  async function saveEdit(edit: OrderEdit) {
+    if (
+      !user ||
+      !editable ||
+      !editing ||
+      unverifiedEdit ||
+      submitting.current ||
+      detail.isFetching ||
+      detail.isError
+    )
+      return;
+    submitting.current = true;
+    setBusy(true);
+    setEditError('');
+    try {
+      let message = '';
+      let accepted = false;
+      try {
+        await editOrderAction(id, edit);
+        accepted = true;
+      } catch (e) {
+        message = checkoutError(e);
+      }
+      await Promise.all([
+        refreshAfterEdit({ edit, accepted, message }),
+        client.invalidateQueries({ queryKey: [...orderKeys.scope(user.id), 'list'] }),
+        client.invalidateQueries({ queryKey: ['products'] }),
+        client.invalidateQueries({ queryKey: ['product'] }),
+      ]);
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
 
   function closeCancellation() {
     if (submitting.current) return;
@@ -90,14 +167,7 @@ export default function OrderDetail() {
 
   async function confirmCancellation() {
     const trimmed = reason?.trim();
-    if (
-      submitting.current ||
-      !trimmed ||
-      !user ||
-      !canCancel ||
-      detail.isFetching ||
-      detail.isError
-    )
+    if (submitting.current || !trimmed || !user || !editable || detail.isFetching || detail.isError)
       return;
     submitting.current = true;
     setBusy(true);
@@ -207,10 +277,20 @@ export default function OrderDetail() {
                 disabled={busy || detail.isFetching}
                 onPress={() => detail.refetch()}>
                 <Icon as={RefreshCw} size={16} className="text-muted-foreground" />
-                <Text>Actualizar pedido</Text>
+                <Text>Recargar</Text>
               </DropdownMenuItem>
-              {canCancel && (
+              {editable && (
                 <>
+                  <DropdownMenuItem
+                    disabled={busy || detail.isFetching || detail.isError}
+                    onPress={() => {
+                      setEditError('');
+                      setUnverifiedEdit(null);
+                      setEditing(true);
+                    }}>
+                    <Icon as={Pencil} size={16} className="text-muted-foreground" />
+                    <Text>Editar pedido</Text>
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
@@ -250,6 +330,43 @@ export default function OrderDetail() {
       {detail.isError && <Text className="text-destructive">No se pudo actualizar el pedido.</Text>}
       {order && current && (
         <>
+          {!!editError && (!editing || !editable) && (
+            <Text accessibilityRole="alert">{editError}</Text>
+          )}
+          {editing && editable && user && (
+            <OrderEditModal
+              order={order}
+              userId={user.id}
+              error={editError}
+              busy={busy || detail.isFetching}
+              needsReload={!!unverifiedEdit || detail.isError}
+              onReload={async () => {
+                if (unverifiedEdit) await refreshAfterEdit(unverifiedEdit);
+                else await detail.refetch();
+              }}
+              onClose={() => {
+                if (!submitting.current) {
+                  setEditing(false);
+                  setEditError('');
+                }
+              }}
+              onSave={saveEdit}
+            />
+          )}
+          {!!(order.customer || order.email || order.phone || order.note) && (
+            <Card className="gap-2 rounded-2xl p-4">
+              <Text className="font-semibold">Datos del pedido</Text>
+              {order.customer && (
+                <Text>
+                  Cliente ·{' '}
+                  {[order.customer.firstName, order.customer.lastName].filter(Boolean).join(' ')}
+                </Text>
+              )}
+              {!!order.email && <Text>Correo · {order.email}</Text>}
+              {!!order.phone && <Text>Teléfono · {order.phone}</Text>}
+              {!!order.note && <Text>Nota · {order.note}</Text>}
+            </Card>
+          )}
           {cancelled && (
             <View className="gap-1 rounded-xl border border-destructive/20 bg-destructive/5 p-4">
               {order.cancelReason && <Text>Motivo de cancelación · {order.cancelReason}</Text>}
@@ -276,6 +393,14 @@ export default function OrderDetail() {
               </View>
             ))}
             <View className="flex-row flex-wrap items-center justify-between gap-2">
+              <Text>Subtotal</Text>
+              <Text>{Formatter.currency(order.subtotalPrice)}</Text>
+            </View>
+            <View className="flex-row items-center justify-between gap-2">
+              <Text>Descuento{order.discountReason ? ` · ${order.discountReason}` : ''}</Text>
+              <Text>{Formatter.currency(order.discountAmount ?? '0')}</Text>
+            </View>
+            <View className="flex-row items-center justify-between gap-2">
               <Text>Total del pedido</Text>
               <Text className="font-semibold">{Formatter.currency(Number(order.totalPrice))}</Text>
             </View>
@@ -314,12 +439,12 @@ export default function OrderDetail() {
               <Text>Cobrar saldo · {previewMoney(remaining!)}</Text>
             </Button>
           )}
-          {!!cancelError && (reason === null || !canCancel) && (
+          {!!cancelError && (reason === null || !editable) && (
             <Text accessibilityRole="alert" className="text-destructive">
               {cancelError}
             </Text>
           )}
-          {canCancel && reason !== null && (
+          {editable && reason !== null && (
             <ActionBottomSheet
               visible
               title={`Cancelar pedido #${order.number}`}
